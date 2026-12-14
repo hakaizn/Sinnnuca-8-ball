@@ -2,7 +2,7 @@
 -- Integracao automatica experimental: Beam/pecas brancas proximas da bola.
 -- Nao validado no CRAZY 8 Ball. Nao modela forca, atrito, efeito ou habilidades.
 -- Branco: inicio. Cor da bola: caminho dela. Azul: branca apos contato. Verde: impacto na tabela.
--- M abre/minimiza o painel; arraste o cabecalho para mover. X / Alt+X: encerra.
+-- A logo abre/minimiza o painel; arraste o cabecalho para mover. X / Alt+X: encerra.
 -- Alt+clique: fixa o guia. Alt+R: automatico. Alt+1..4: cantos da mesa em ordem.
 -- Alt+P: marca cacapa sob o cursor. Alt+Backspace: limpa a calibracao da mesa.
 
@@ -21,21 +21,23 @@ gui.IgnoreGuiInset = true
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 150
 gui.Parent = playerGui
-local icon = Instance.new("TextButton")
+local icon = Instance.new("ImageButton")
 icon.Name = "MoverOuAlternar"
-icon.Size = UDim2.fromOffset(32,32)
+icon.Size = UDim2.fromOffset(48,48)
 icon.Position = UDim2.fromOffset(18,180)
-icon.Text = "M"
-icon.TextSize = 16
-icon.Font = Enum.Font.GothamBold
-icon.TextColor3 = Color3.new(1,1,1)
-icon.BackgroundColor3 = Color3.fromRGB(185,130,25)
+icon.Image = ""
+icon.ScaleType=Enum.ScaleType.Fit
+icon.BackgroundColor3=Color3.fromRGB(12,12,14)
 icon.BorderSizePixel = 0
 icon.AutoButtonColor = false
 icon.Parent = gui
 local round = Instance.new("UICorner")
-round.CornerRadius = UDim.new(1,0)
+round.CornerRadius = UDim.new(0,7)
 round.Parent = icon
+local statusStroke=Instance.new("UIStroke")
+statusStroke.Thickness=1.5
+statusStroke.Color=Color3.fromRGB(185,130,25)
+statusStroke.Parent=icon
 local status = Instance.new("TextLabel")
 status.Size = UDim2.fromOffset(245,45)
 status.BackgroundColor3 = Color3.fromRGB(20,24,30)
@@ -100,7 +102,7 @@ local function setStatus(text, ready, hold)
     if status.Text~=text then status.Text=text end
     local nextColor = not enabled and Color3.fromRGB(75,80,90)
         or (ready and Color3.fromRGB(25,155,95) or Color3.fromRGB(185,130,25))
-    if icon.BackgroundColor3~=nextColor then icon.BackgroundColor3=nextColor end
+    if statusStroke.Color~=nextColor then statusStroke.Color=nextColor end
 end
 local function hideLines()
     for i=1,shown do segments[i].Transparency=1 end
@@ -803,9 +805,16 @@ header.BackgroundTransparency=1
 header.Size=UDim2.new(1,-105,0,64)
 header.Active=true
 header.Parent=panel
-local title=label(header,"VISIONARIOS",UDim2.new(1,-20,0,27),UDim2.fromOffset(20,12),19)
+local headerLogo=Instance.new("ImageLabel")
+headerLogo.Name="LogoVisionarios"
+headerLogo.Size=UDim2.fromOffset(44,44)
+headerLogo.Position=UDim2.fromOffset(16,10)
+headerLogo.BackgroundTransparency=1
+headerLogo.ScaleType=Enum.ScaleType.Fit
+headerLogo.Parent=header
+local title=label(header,"VISIONARIOS",UDim2.new(1,-78,0,27),UDim2.fromOffset(72,12),19)
 title.Font=Enum.Font.GothamBlack
-label(header,"SINUCA  /  CONTROLE DA MIRA",UDim2.new(1,-20,0,18),UDim2.fromOffset(20,39),10)
+label(header,"SINUCA / CONTROLE DA MIRA",UDim2.new(1,-78,0,18),UDim2.fromOffset(72,39),9)
 button(panel,"—",UDim2.fromOffset(32,30),UDim2.fromOffset(346,17),function()panel.Visible=false end)
 button(panel,"×",UDim2.fromOffset(32,30),UDim2.fromOffset(384,17),function()cleanup()end)
 local panelStatus=label(panel,"Iniciando...",UDim2.new(1,-32,0,52),UDim2.fromOffset(16,468),11)
@@ -940,10 +949,38 @@ choice(perf,"Perfil de desempenho",{"Leve","Equilibrado","Detalhado"},function()
 end)
 choice(perf,"Maximo de ricochetes",{1,2,4,8},function()return MAX_BOUNCES end,function(v)MAX_BOUNCES=v end)
 choice(perf,"Bolas na simulacao",{8,16,24},function()return MAX_BODIES end,function(v)MAX_BODIES=v end)
-local tips=row(perf,"M abre o painel. Alt+X ou X encerra tudo. Arraste o cabecalho para mover. A previsao e geometrica e depende da identificacao correta da mira e da mesa.",105)
+local tips=row(perf,"A logo abre o painel. Alt+X ou X encerra tudo. Arraste o cabecalho para mover. A previsao e geometrica e depende da identificacao correta da mira e da mesa.",105)
 tips:FindFirstChildOfClass("TextLabel").Size=UDim2.new(1,-24,1,-8)
 local killRow=row(perf,"Remover o script")
 button(killRow,"Encerrar",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()cleanup()end)
+-- Imagem original em cache no workspace de arquivos do executor.
+-- ImageButton nao aceita URL externa diretamente; getcustomasset registra o PNG.
+task.spawn(function()
+    local ok,err=pcall(function()
+        if type(getcustomasset)~="function" or type(writefile)~="function" then
+            error("O executor precisa de getcustomasset e writefile para carregar a logo.")
+        end
+        local file="visionarios_logo_c166a371_v1.png"
+        local cached=type(isfile)=="function" and isfile(file)
+        if cached and type(readfile)=="function" then
+            local bytes=readfile(file)
+            cached=bytes:sub(1,8)=="\137PNG\r\n\26\n"
+        end
+        if not cached then
+            local bytes=game:HttpGet("https://raw.githubusercontent.com/hakaizn/Sinnnuca-8-ball/main/assets/visionarios.png")
+            if not alive then return end
+            assert(bytes:sub(1,8)=="\137PNG\r\n\26\n","Download da logo nao retornou um PNG valido.")
+            writefile(file,bytes)
+        end
+        if not alive then return end
+        local asset=getcustomasset(file)
+        assert(type(asset)=="string" and #asset>0,"Registro da logo falhou.")
+        icon.Image=asset
+        headerLogo.Image=asset
+    end)
+    if not ok and alive then warn("[VISIONARIOS] "..tostring(err)) end
+end)
+
 selectTab("Mira")
 local movingPanel,dragPoint,panelOrigin=false,nil,nil
 connect(header.InputBegan,function(input)
@@ -992,8 +1029,8 @@ connect(Input.InputChanged,function(input)
         if moved then
             local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920,1080)
             local position = iconOrigin+delta
-            icon.Position = UDim2.fromOffset(math.clamp(position.X,0,math.max(0,viewport.X-32)),
-                math.clamp(position.Y,0,math.max(0,viewport.Y-32)))
+            icon.Position = UDim2.fromOffset(math.clamp(position.X,0,math.max(0,viewport.X-48)),
+                math.clamp(position.Y,0,math.max(0,viewport.Y-48)))
         end
     end
 end)
@@ -1119,9 +1156,9 @@ connect(RunService.Heartbeat,function(delta)
     local viewport=camera and camera.ViewportSize or Vector2.new(1920,1080)
     if position~=lastIconPosition or viewport~=lastViewport then
         lastIconPosition,lastViewport=position,viewport
-        local closeX=math.clamp(position.X+34,0,math.max(0,viewport.X-20))
+        local closeX=math.clamp(position.X+50,0,math.max(0,viewport.X-20))
         closeButton.Position=UDim2.fromOffset(closeX,position.Y)
-        local labelX=position.X+60
+        local labelX=position.X+76
         if labelX+245>viewport.X then labelX=math.max(0,position.X-251) end
         status.Position=UDim2.fromOffset(labelX,math.clamp(position.Y,0,math.max(0,viewport.Y-45)))
     end
