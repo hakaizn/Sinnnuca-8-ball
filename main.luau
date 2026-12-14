@@ -1,8 +1,8 @@
--- CodeNexus Lite: trajetorias em cadeia, tabelas e botao pequeno arrastavel.
+-- Visionarios Painel: trajetorias em cadeia, tabelas e botao pequeno arrastavel.
 -- Integracao automatica experimental: Beam/pecas brancas proximas da bola.
 -- Nao validado no CRAZY 8 Ball. Nao modela forca, atrito, efeito ou habilidades.
 -- Branco: inicio. Cor da bola: caminho dela. Azul: branca apos contato. Verde: impacto na tabela.
--- Clique M: liga/desliga. Arraste M: move. X ao lado / Alt+X: encerra.
+-- M abre/minimiza o painel; arraste o cabecalho para mover. X / Alt+X: encerra.
 -- Alt+clique: fixa o guia. Alt+R: automatico. Alt+1..4: cantos da mesa em ordem.
 -- Alt+P: marca cacapa sob o cursor. Alt+Backspace: limpa a calibracao da mesa.
 
@@ -61,6 +61,8 @@ local MAX_BOUNCES = 8
 local WHITE = Color3.fromRGB(250,250,250)
 local ORANGE = Color3.fromRGB(255,175,50)
 local BLUE = Color3.fromRGB(70,190,255)
+local OPTIONS={chain=true,ricochets=true,nativeAssist=true,arrows=true,impacts=true,colored=true,
+    widthName="Original",widthFactor=1,transparency=8,profile="Equilibrado"}
 local used = 0
 local shown = 0
 local MAX_SEGMENTS = 220
@@ -130,10 +132,10 @@ local function draw(a,b,color,radius)
         part.Parent = visuals
         segments[used] = part
     end
-    part.Size = Vector3.new(displayWidth,displayHeight,distance)
+    part.Size = Vector3.new(displayWidth*OPTIONS.widthFactor,displayHeight,distance)
     part.CFrame = CFrame.lookAt((a+b)/2,b)
-    part.Color = color
-    part.Transparency = 0.08
+    part.Color = OPTIONS.colored and color or WHITE
+    part.Transparency = OPTIONS.transparency/100
 end
 local function white(color)
     return color.R > 0.8 and color.G > 0.8 and color.B > 0.8
@@ -665,8 +667,12 @@ local function simulate(bodies,params,nativeHint)
         move(eventTime)
         remaining=remaining-eventTime
         if best.kind=="ball" then
+            if not OPTIONS.chain and stats.balls>=1 then
+                stats.truncated=true
+                return paths,impacts,stats
+            end
             local normalHint=nil
-            if stats.balls==0 then
+            if stats.balls==0 and OPTIONS.nativeAssist then
                 normalHint=nativeContactNormal(best.a,best.b,nativeHint)
                 if not normalHint then
                     normalHint=nativeContactNormal(best.b,best.a,nativeHint)
@@ -683,7 +689,9 @@ local function simulate(bodies,params,nativeHint)
             end
         elseif best.kind=="wall" then
             best.a.wallKnown,best.a.wallCache=false,nil
-            best.a.v=best.a.v-best.normal*(2*best.a.v:Dot(best.normal))
+            if OPTIONS.ricochets then
+                best.a.v=best.a.v-best.normal*(2*best.a.v:Dot(best.normal))
+            else best.a.v=ZERO end
             best.a.p=best.a.p+best.normal*0.0001
             best.a.bounces=best.a.bounces+1
             stats.rails=stats.rails+1
@@ -703,6 +711,7 @@ end
 local function renderPrediction(bodies,paths,impacts,stats)
     for _, path in ipairs(paths) do draw(path.a,path.b,path.color,path.r) end
     -- Duas pequenas asas indicam o sentido no fim de cada caminho previsto.
+    if OPTIONS.arrows then
     for _, body in ipairs(bodies) do
         local path=body.lastPath
         if path and (path.b-path.a).Magnitude>body.r then
@@ -713,10 +722,13 @@ local function renderPrediction(bodies,paths,impacts,stats)
             draw(path.b,path.b-direction*length-side*length*0.45,path.color,body.r)
         end
     end
+    end
+    if OPTIONS.impacts then
     for _, impact in ipairs(impacts) do
         local size=impact.r*0.3
         draw(impact.p-Vector3.new(size,0,0),impact.p+Vector3.new(size,0,0),impact.color,impact.r)
         draw(impact.p-Vector3.new(0,0,size),impact.p+Vector3.new(0,0,size),impact.color,impact.r)
+    end
     end
     return stats
 end
@@ -747,6 +759,223 @@ connect(Input.InputBegan,function(input,processed)
     end
 end)
 
+-- Painel local: todos os botoes abaixo alteram o calculo ou a exibicao.
+local panel=Instance.new("Frame")
+panel.Name="VisionariosPainel"
+panel.Size=UDim2.fromOffset(430,530)
+panel.Position=UDim2.fromOffset(65,120)
+panel.BackgroundColor3=Color3.fromRGB(13,13,16)
+panel.BorderSizePixel=0
+panel.Parent=gui
+local panelScale=Instance.new("UIScale")
+panelScale.Parent=panel
+local panelCorner=Instance.new("UICorner")
+panelCorner.CornerRadius=UDim.new(0,12)
+panelCorner.Parent=panel
+local outline=Instance.new("UIStroke")
+outline.Color=Color3.fromRGB(65,65,73)
+outline.Parent=panel
+local function label(parent,text,size,position,fontSize)
+    local item=Instance.new("TextLabel")
+    item.BackgroundTransparency=1
+    item.TextColor3=Color3.fromRGB(235,235,238)
+    item.Font=Enum.Font.Gotham
+    item.TextSize=fontSize or 13
+    item.TextXAlignment=Enum.TextXAlignment.Left
+    item.TextWrapped=true
+    item.Size=size;item.Position=position;item.Text=text;item.Parent=parent
+    return item
+end
+local function button(parent,text,size,position,callback)
+    local item=Instance.new("TextButton")
+    item.BackgroundColor3=Color3.fromRGB(36,36,42)
+    item.TextColor3=Color3.fromRGB(245,245,247)
+    item.Font=Enum.Font.GothamMedium
+    item.TextSize=12;item.TextWrapped=true
+    item.BorderSizePixel=0
+    item.Size=size;item.Position=position;item.Text=text;item.Parent=parent
+    local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,6);corner.Parent=item
+    connect(item.Activated,callback)
+    return item
+end
+local header=Instance.new("Frame")
+header.BackgroundTransparency=1
+header.Size=UDim2.new(1,-105,0,64)
+header.Active=true
+header.Parent=panel
+local title=label(header,"VISIONARIOS",UDim2.new(1,-20,0,27),UDim2.fromOffset(20,12),19)
+title.Font=Enum.Font.GothamBlack
+label(header,"SINUCA  /  CONTROLE DA MIRA",UDim2.new(1,-20,0,18),UDim2.fromOffset(20,39),10)
+button(panel,"—",UDim2.fromOffset(32,30),UDim2.fromOffset(346,17),function()panel.Visible=false end)
+button(panel,"×",UDim2.fromOffset(32,30),UDim2.fromOffset(384,17),function()cleanup()end)
+local panelStatus=label(panel,"Iniciando...",UDim2.new(1,-32,0,52),UDim2.fromOffset(16,468),11)
+panelStatus.TextColor3=Color3.fromRGB(160,160,173)
+connect(status:GetPropertyChangedSignal("Text"),function()panelStatus.Text=status.Text end)
+panelStatus.Text=status.Text
+local pages={}
+local tabs={}
+local function selectTab(name)
+    for key,page in pairs(pages)do
+        page.Visible=key==name
+        tabs[key].BackgroundColor3=key==name and Color3.fromRGB(76,76,85) or Color3.fromRGB(27,27,32)
+    end
+end
+local function page(name,index)
+    tabs[name]=button(panel,name,UDim2.fromOffset(94,32),UDim2.fromOffset(16+(index-1)*101,76),function()selectTab(name)end)
+    local frame=Instance.new("ScrollingFrame")
+    frame.Position=UDim2.fromOffset(16,122)
+    frame.Size=UDim2.new(1,-32,0,333)
+    frame.BackgroundTransparency=1;frame.BorderSizePixel=0
+    frame.ScrollBarThickness=3
+    frame.CanvasSize=UDim2.new()
+    frame.AutomaticCanvasSize=Enum.AutomaticSize.Y
+    frame.Parent=panel
+    local layout=Instance.new("UIListLayout")
+    layout.Padding=UDim.new(0,9)
+    layout.SortOrder=Enum.SortOrder.LayoutOrder
+    layout.Parent=frame
+    pages[name]=frame
+    return frame
+end
+local function row(parent,text,height)
+    local frame=Instance.new("Frame")
+    frame.BackgroundColor3=Color3.fromRGB(22,22,27)
+    frame.BorderSizePixel=0;frame.Size=UDim2.new(1,-7,0,height or 54);frame.Parent=parent
+    label(frame,text,UDim2.new(1,-150,1,-8),UDim2.fromOffset(12,4),12)
+    return frame
+end
+local function invalidate()
+    forceRevision=forceRevision+1
+    pendingPrediction,cachedSnapshot=nil,nil
+    elapsed=REFRESH
+    hideLines()
+end
+local refreshControls={}
+local function toggle(parent,text,getter,setter)
+    local frame=row(parent,text)
+    local item
+    local function refresh()
+        item.Text=getter() and "LIGADO" or "DESLIGADO"
+        item.BackgroundColor3=getter() and Color3.fromRGB(77,77,87) or Color3.fromRGB(36,36,42)
+    end
+    item=button(frame,"",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+        setter(not getter());invalidate();refresh()
+    end)
+    table.insert(refreshControls,refresh);refresh()
+end
+local function choice(parent,text,values,getter,setter)
+    local frame=row(parent,text)
+    local item
+    local function refresh()item.Text=tostring(getter())end
+    item=button(frame,"",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+        local index=1
+        for i,value in ipairs(values)do if value==getter() then index=i%#values+1 end end
+        setter(values[index]);invalidate();refresh()
+    end)
+    table.insert(refreshControls,refresh);refresh()
+end
+local captureToken=0
+local function capture(description,callback)
+    captureToken=captureToken+1
+    local token=captureToken
+    panel.Visible=false
+    status.Visible=true
+    local function tick(seconds)
+        if not alive or token~=captureToken then return end
+        if seconds==0 then
+            callback()
+            panel.Visible=true
+            panelStatus.Text=status.Text
+            return
+        end
+        setStatus(description.." | "..seconds.."s",false,1.1)
+        task.delay(1,function()tick(seconds-1)end)
+    end
+    tick(5)
+end
+local aim=page("Mira",1)
+toggle(aim,"Previsao de trajetoria",function()return enabled end,function(value)enabled=value;setStatus(value and "Mira ligada" or "Mira desligada",false,.01)end)
+toggle(aim,"Ricochetes nas tabelas",function()return OPTIONS.ricochets end,function(v)OPTIONS.ricochets=v end)
+toggle(aim,"Colisoes em cadeia",function()return OPTIONS.chain end,function(v)OPTIONS.chain=v end)
+toggle(aim,"Usar saida nativa",function()return OPTIONS.nativeAssist end,function(v)OPTIONS.nativeAssist=v end)
+local lockRow=row(aim,"Fixar a haste branca")
+button(lockRow,"Marcar em 5s",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+    capture("Aponte na haste branca",selectGuideAtCursor)
+end)
+local autoRow=row(aim,"Soltar guia fixado")
+button(autoRow,"Automatico",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+    pinnedPath,pinnedBall,guide,ball=nil,nil,nil,nil;nextMatch=0;lastScan=-math.huge;invalidate()
+end)
+local visual=page("Visual",2)
+toggle(visual,"Setas de direcao",function()return OPTIONS.arrows end,function(v)OPTIONS.arrows=v end)
+toggle(visual,"Marcas de impacto",function()return OPTIONS.impacts end,function(v)OPTIONS.impacts=v end)
+toggle(visual,"Cores por bola",function()return OPTIONS.colored end,function(v)OPTIONS.colored=v end)
+choice(visual,"Grossura da linha",{"Fina","Original","Grossa"},function()return OPTIONS.widthName end,function(v)
+    OPTIONS.widthName=v;OPTIONS.widthFactor=({Fina=.65,Original=1,Grossa=1.6})[v]
+end)
+choice(visual,"Transparencia",{8,20,40,60},function()return OPTIONS.transparency end,function(v)OPTIONS.transparency=v end)
+local mesa=page("Mesa",3)
+local guideInfo=row(mesa,"Marque os cantos internos do feltro em ordem ao redor da mesa. Os botoes dao 5 segundos para posicionar o cursor.",80)
+guideInfo:FindFirstChildOfClass("TextLabel").Size=UDim2.new(1,-24,1,-8)
+for index=1,4 do
+    local cornerIndex=index
+    local frame=row(mesa,"Canto "..index)
+    button(frame,"Marcar em 5s",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+        capture("Aponte no canto "..cornerIndex,function()markCorner(cornerIndex)end)
+    end)
+end
+local pocketRow=row(mesa,"Adicionar cacapa")
+button(pocketRow,"Marcar em 5s",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+    capture("Aponte na entrada da cacapa",markPocket)
+end)
+local clearRow=row(mesa,"Limpar mesa marcada")
+button(clearRow,"Limpar",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()
+    tableCorners,tablePockets,calibratedEdges={},{},nil;invalidate();setStatus("Marcacoes da mesa apagadas",false,2)
+end)
+local perf=page("Ajustes",4)
+choice(perf,"Perfil de desempenho",{"Leve","Equilibrado","Detalhado"},function()return OPTIONS.profile end,function(v)
+    OPTIONS.profile=v
+    local profiles={Leve={.15,.001,24},Equilibrado={.10,.0015,40},Detalhado={.075,.002,60}}
+    local p=profiles[v];REFRESH,SIMULATION_BUDGET,MAX_EVENTS=p[1],p[2],p[3]
+end)
+choice(perf,"Maximo de ricochetes",{1,2,4,8},function()return MAX_BOUNCES end,function(v)MAX_BOUNCES=v end)
+choice(perf,"Bolas na simulacao",{8,16,24},function()return MAX_BODIES end,function(v)MAX_BODIES=v end)
+local tips=row(perf,"M abre o painel. Alt+X ou X encerra tudo. Arraste o cabecalho para mover. A previsao e geometrica e depende da identificacao correta da mira e da mesa.",105)
+tips:FindFirstChildOfClass("TextLabel").Size=UDim2.new(1,-24,1,-8)
+local killRow=row(perf,"Remover o script")
+button(killRow,"Encerrar",UDim2.fromOffset(120,32),UDim2.new(1,-132,0,11),function()cleanup()end)
+selectTab("Mira")
+local movingPanel,dragPoint,panelOrigin=false,nil,nil
+connect(header.InputBegan,function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        movingPanel=true;dragPoint=Vector2.new(input.Position.X,input.Position.Y);panelOrigin=panel.AbsolutePosition
+    end
+end)
+connect(Input.InputChanged,function(input)
+    if movingPanel and input.UserInputType==Enum.UserInputType.MouseMovement then
+        local delta=Vector2.new(input.Position.X,input.Position.Y)-dragPoint
+        local viewport=workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920,1080)
+        local position=panelOrigin+delta
+        panel.Position=UDim2.fromOffset(math.clamp(position.X,0,math.max(0,viewport.X-panel.AbsoluteSize.X)),
+            math.clamp(position.Y,0,math.max(0,viewport.Y-panel.AbsoluteSize.Y)))
+    end
+end)
+connect(Input.InputEnded,function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then movingPanel=false end
+end)
+local previousViewport=nil
+connect(RunService.Heartbeat,function()
+    local viewport=workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920,1080)
+    if viewport~=previousViewport then
+        previousViewport=viewport
+        local scale=math.clamp(math.min(viewport.X/460,viewport.Y/570),.5,1)
+        panelScale.Scale=scale
+        local position=panel.AbsolutePosition
+        panel.Position=UDim2.fromOffset(math.clamp(position.X,0,math.max(0,viewport.X-430*scale)),
+            math.clamp(position.Y,0,math.max(0,viewport.Y-530*scale)))
+    end
+end)
+
 local dragging,dragOrigin,iconOrigin = false,nil,nil
 local moved = false
 connect(icon.InputBegan,function(input)
@@ -773,11 +1002,8 @@ connect(Input.InputEnded,function(input)
 end)
 connect(icon.Activated,function()
     if moved then return end
-    enabled = not enabled
-    pendingPrediction,cachedSnapshot=nil,nil
-    forceRevision=forceRevision+1
-    hideLines()
-    setStatus(enabled and "Buscando a mira do jogo..." or "Desligado",false,0.01)
+    panel.Visible=not panel.Visible
+    for _,refresh in ipairs(refreshControls)do refresh()end
 end)
 connect(icon.MouseButton2Click,function() status.Visible = not status.Visible end)
 connect(icon.MouseEnter,function() status.Visible = true end)
